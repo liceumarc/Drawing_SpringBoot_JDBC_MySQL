@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Editor')}"></head>
+<body class="min-h-screen bg-slate-100">
+
+<nav th:replace="~{fragments/layout :: navbar(${mode == 'new' ? 'new' : (mode == 'edit' ? 'mine' : 'gallery')})}"></nav>
+
+<!--/*
+    El servidor pasa sus datos al JavaScript con atributos data-*. El JavaScript los lee con element.dataset.
+    th:with guarda las clases de Tailwind repetidas en variables para no copiarlas en cada elemento.
+*/-->
+<main id="editor" class="mx-auto max-w-7xl px-4 py-6"
+      th:with="label='block text-sm font-medium text-slate-700',
+               field='mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200 disabled:bg-slate-100',
+               tool='rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40'"
+      th:data-mode="${mode}"
+      th:data-user="${session.authenticatedUsername}"
+      th:data-autosave-url="@{/drawings/autosave}"
+      th:data-drawings-url="@{/drawings/}"
+      th:data-drawing-id="${drawing?.id}"
+      th:data-current-version="${drawing?.versionActual}"
+      th:data-current-version-date="${drawing?.updatedAt}"
+      th:data-name="${drawing?.name}"
+      th:data-width="${drawing?.width}"
+      th:data-height="${drawing?.height}"
+      th:data-objects="${drawing?.json}"
+      th:data-versions="${versionsJson}">
+
+    <!-- Título y botones -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h1 id="editor-title" class="text-2xl font-bold text-slate-800">
+            <span th:if="${mode == 'new'}">Nuevo dibujo</span>
+            <span th:if="${mode == 'edit'}" th:text="'Editar: ' + ${drawing.name}">Editar</span>
+            <span th:if="${mode == 'view'}" th:text="${drawing.name}">Dibujo</span>
+        </h1>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <!--/* Exportar e importar (R18). Importar solo se puede si el dibujo es editable. */-->
+            <button type="button" id="btn-export-svg" th:class="${tool}" title="Descarga el dibujo como imagen SVG">Exportar SVG</button>
+            <button type="button" id="btn-export-json" th:class="${tool}" title="Descarga el dibujo como JSON">Exportar JSON</button>
+            <th:block th:if="${mode != 'view'}">
+                <button type="button" id="btn-import-json" data-edit-panel th:class="${tool}"
+                        title="Sustituye el dibujo por el de un archivo JSON exportado (se puede deshacer)">Importar JSON</button>
+                <input type="file" id="import-file" accept=".json,application/json" class="hidden">
+            </th:block>
+            <!--/* En un dibujo nuevo está oculto hasta el primer autoguardado. Entonces el JavaScript pone su action. */-->
+            <form id="copy-form" method="post"
+                  th:action="${mode != 'new'} ? @{/drawings/{id}/copy(id=${drawing.id})} : ''"
+                  th:classappend="${mode == 'new'} ? 'hidden'">
+                <!--/* Versión que se copia. Vacío = el dibujo actual. Lo rellena view.js en la vista previa. */-->
+                <input type="hidden" id="copy-version" name="version">
+                <button type="submit" title="Crea un dibujo tuyo con lo que estás viendo, sin el historial"
+                        class="rounded-lg bg-slate-700 px-4 py-2 font-semibold text-white hover:bg-slate-800">
+                    Copiar dibujo
+                </button>
+            </form>
+            <a th:if="${mode == 'view'}" th:href="@{/drawings/gallery}"
+               class="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700">
+                Volver a la galería
+            </a>
+        </div>
+    </div>
+
+    <!-- Mensajes del controlador (flash attributes) -->
+    <p th:if="${message != null}" th:text="${message}" role="status"
+       class="mt-4 rounded-lg bg-green-100 px-4 py-3 text-sm text-green-800">Mensaje</p>
+    <p th:if="${errorMessage != null}" th:text="${errorMessage}" role="alert"
+       class="mt-4 rounded-lg bg-red-100 px-4 py-3 text-sm text-red-800">Error</p>
+    <p th:if="${mode == 'view'}" class="mt-4 rounded-lg bg-amber-100 px-4 py-3 text-sm text-amber-800">
+        Solo lectura. Este dibujo es de <strong th:text="${authorName}">autor</strong>.
+    </p>
+
+    <section th:if="${isOwner}" class="mt-4 grid gap-4 rounded-2xl bg-white p-4 shadow sm:grid-cols-2">
+        <form method="post" th:action="@{/drawings/{id}/share(id=${drawing.id})}" class="space-y-2">
+            <h2 class="font-semibold text-slate-800">Compartir con un usuario</h2>
+            <label for="share-username" class="block text-sm text-slate-600">Nombre de usuario</label>
+            <input id="share-username" name="username" type="text" required
+                   class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            <label for="share-permission" class="block text-sm text-slate-600">Permiso</label>
+            <select id="share-permission" name="permission"
+                    class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                <option value="read">Solo lectura</option>
+                <option value="write">Lectura y escritura</option>
+            </select>
+            <button type="submit"
+                    class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
+                Compartir
+            </button>
+        </form>
+
+        <form method="post" th:action="@{/drawings/{id}/visibility(id=${drawing.id})}" class="space-y-2">
+            <h2 class="font-semibold text-slate-800">Visibilidad</h2>
+            <label for="drawing-visibility" class="block text-sm text-slate-600">Quién puede ver el dibujo</label>
+            <select id="drawing-visibility" name="isPublic"
+                    class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                <option value="false" th:selected="${!drawing.isPublic()}">Solo usuarios con permiso</option>
+                <option value="true" th:selected="${drawing.isPublic()}">Cualquier usuario autenticado</option>
+            </select>
+            <button type="submit"
+                    class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
+                Actualizar visibilidad
+            </button>
+        </form>
+    </section>
+
+    <!-- Estado del guardado automático -->
+    <div th:if="${mode != 'view'}" class="mt-4 flex flex-wrap items-center gap-3 text-sm">
+        <span id="save-status" role="status" class="text-slate-500">
+            Los cambios se guardan automáticamente en el servidor
+        </span>
+        <span id="dirty-badge" th:if="${mode == 'edit'}"
+              class="hidden rounded bg-amber-100 px-2 py-1 text-amber-800">Cambios sin enviar al servidor</span>
+        <button type="button" id="btn-discard" data-edit-panel th:class="${tool}"
+                th:title="${mode == 'edit'} ? 'Borra el borrador de este navegador y vuelve a la versión guardada en el servidor' : 'Borra el borrador de este navegador y empieza un dibujo vacío'"
+                th:text="${mode == 'edit'} ? 'Descartar cambios' : 'Vaciar borrador'">Descartar</button>
+    </div>
+
+    <div class="mt-4 grid gap-4 lg:grid-cols-[1fr_20rem]">
+
+        <!-- Izquierda: herramientas y lienzo -->
+        <section aria-label="Lienzo">
+            <!--/* Vista previa de una versión antigua. Copiar usa el formulario copy-form de arriba. */-->
+            <div id="version-preview"
+                 class="mb-3 hidden rounded-2xl bg-amber-100 p-3 text-sm text-amber-900">
+                <p id="version-preview-text" role="status" class="font-medium"></p>
+                <div class="mt-2 flex flex-wrap gap-2">
+                    <button type="submit" form="copy-form" th:class="${tool}"
+                            title="Crea un dibujo tuyo con esta versión">Copiar esta versión</button>
+                    <button type="button" id="btn-restore-version" th:if="${mode != 'view'}" th:class="${tool}"
+                            title="Convierte esta versión en la actual para todos los usuarios">Restaurar esta versión</button>
+                    <button type="button" id="btn-close-preview" th:class="${tool}">Volver a la versión actual</button>
+                </div>
+            </div>
+
+            <div th:if="${mode != 'view'}" data-edit-panel class="flex flex-wrap items-center gap-2 rounded-2xl bg-white p-3 shadow">
+                <button type="button" data-tool="select" th:class="${tool}" title="Seleccionar y mover objetos">Seleccionar</button>
+                <button type="button" data-tool="circle" th:class="${tool}" title="Dibujar un círculo">Círculo</button>
+                <button type="button" data-tool="square" th:class="${tool}" title="Dibujar un cuadrado">Cuadrado</button>
+                <button type="button" data-tool="triangle" th:class="${tool}" title="Dibujar un triángulo">Triángulo</button>
+                <button type="button" data-tool="star" th:class="${tool}" title="Dibujar una estrella de 7 puntas">Estrella</button>
+                <button type="button" data-tool="freehand" th:class="${tool}" title="Dibujar a mano alzada">Mano alzada</button>
+                <button type="button" data-tool="eyedropper" th:class="${tool}" title="Pulsa una figura para usar su color como relleno">Cuentagotas</button>
+
+                <label class="flex items-center gap-1 text-sm text-slate-600" title="Color de relleno de las figuras nuevas">
+                    Relleno
+                    <input type="color" id="tool-fill"
+                           class="h-8 w-9 cursor-pointer rounded border border-slate-300 bg-white p-0.5">
+                </label>
+                <!--/* Últimos 10 colores usados (R15). Los botones los crea view.js. */-->
+                <div id="recent-colors" class="flex flex-wrap gap-1" aria-label="Colores recientes"></div>
+                <span class="mx-1 hidden h-6 w-px bg-slate-300 sm:inline-block"></span>
+
+                <button type="button" id="btn-undo" th:class="${tool}" title="Deshacer (Ctrl+Z)">Deshacer</button>
+                <button type="button" id="btn-redo" th:class="${tool}" title="Rehacer (Ctrl+Y)">Rehacer</button>
+                <button type="button" id="btn-paste" th:class="${tool}" title="Pegar el objeto copiado (Ctrl+V)">Pegar</button>
+                <button type="button" id="btn-clear"
+                        class="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-40"
+                        title="Elimina todos los objetos del dibujo">Borrar todo</button>
+                <button type="button" id="btn-help" th:class="${tool}" title="Atajos de teclado (?)">Atajos (?)</button>
+            </div>
+
+            <div class="mt-3 overflow-auto rounded-2xl bg-white p-2 shadow">
+                <!--/* width y height son el tamaño LÓGICO. El CSS solo cambia cómo se ve en pantalla. */-->
+                <canvas id="canvas" width="800" height="600"
+                        class="mx-auto block h-auto max-w-full rounded border border-slate-300 bg-white"></canvas>
+            </div>
+            <p id="canvas-info" class="mt-2 text-xs text-slate-500">Lienzo lógico: 800 × 600 px</p>
+        </section>
+
+        <!-- Derecha: paneles -->
+        <aside data-edit-panel class="space-y-4">
+
+            <section class="rounded-2xl bg-white p-4 shadow">
+                <h2 class="font-semibold text-slate-800">Dibujo</h2>
+                <div class="mt-2">
+                    <label for="drawing-name" th:class="${label}">Nombre</label>
+                    <input type="text" id="drawing-name" maxlength="50" th:class="${field}"
+                           th:disabled="${mode == 'view'}" placeholder="Vacío = nombre aleatorio">
+                </div>
+                <div class="mt-3 grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="canvas-width" th:class="${label}">Ancho (px)</label>
+                        <input type="number" id="canvas-width" min="100" max="2000" th:class="${field}"
+                               th:disabled="${mode == 'view'}">
+                    </div>
+                    <div>
+                        <label for="canvas-height" th:class="${label}">Alto (px)</label>
+                        <input type="number" id="canvas-height" min="100" max="2000" th:class="${field}"
+                               th:disabled="${mode == 'view'}">
+                    </div>
+                </div>
+            </section>
+
+            <section class="rounded-2xl bg-white p-4 shadow">
+                <h2 class="font-semibold text-slate-800">Objetos <span id="objects-count" class="font-normal text-slate-500">(0)</span></h2>
+                <p th:if="${mode != 'view'}" class="mt-1 text-xs text-slate-500">
+                    Arrastra un objeto para cambiar su capa: los de arriba se dibujan delante.
+                </p>
+                <p id="objects-empty" class="mt-2 text-sm text-slate-500">Todavía no hay ningún objeto.</p>
+                <ul id="objects-list" class="mt-2 max-h-60 space-y-1 overflow-y-auto"></ul>
+            </section>
+
+            <section th:if="${mode != 'view'}" class="rounded-2xl bg-white p-4 shadow">
+                <h2 class="font-semibold text-slate-800">Propiedades</h2>
+                <p id="props-empty" class="mt-2 text-sm text-slate-500">
+                    Selecciona un objeto (en la lista o en el lienzo) para editarlo.
+                </p>
+                <div id="props-form" class="mt-2 hidden space-y-3">
+                    <div>
+                        <label for="prop-name" th:class="${label}">Nombre</label>
+                        <input type="text" id="prop-name" maxlength="50" th:class="${field}">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="prop-x" th:class="${label}">Centro X</label>
+                            <input type="number" id="prop-x" th:class="${field}">
+                        </div>
+                        <div>
+                            <label for="prop-y" th:class="${label}">Centro Y</label>
+                            <input type="number" id="prop-y" th:class="${field}">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="prop-size" th:class="${label}">Tamaño</label>
+                            <input type="number" id="prop-size" min="1" th:class="${field}">
+                        </div>
+                        <div>
+                            <label for="prop-rotation" th:class="${label}">Rotación (0-360°)</label>
+                            <input type="number" id="prop-rotation" min="0" max="360" th:class="${field}">
+                        </div>
+                    </div>
+                    <div id="prop-fill-row">
+                        <label for="prop-fill" th:class="${label}">Relleno</label>
+                        <input type="color" id="prop-fill"
+                               class="mt-1 h-9 w-full cursor-pointer rounded border border-slate-300 bg-white p-1">
+                    </div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" id="btn-copy" th:class="${tool}" title="Copiar (Ctrl+C)">Copiar</button>
+                        <button type="button" id="btn-cut" th:class="${tool}" title="Cortar (Ctrl+X)">Cortar</button>
+                        <button type="button" id="btn-duplicate" th:class="${tool}" title="Duplicar (Ctrl+D)">Duplicar</button>
+                    </div>
+                    <button type="button" id="btn-delete-selected"
+                            class="w-full rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700">
+                        Eliminar este objeto
+                    </button>
+                </div>
+            </section>
+
+        </aside>
+    </div>
+
+    <section id="version-history" th:classappend="${mode == 'new'} ? 'hidden'"
+             class="mt-4 rounded-2xl bg-white p-4 shadow">
+        <h2 class="font-semibold text-slate-800">Historial de versiones</h2>
+        <p id="version-history-empty" class="mt-2 text-sm text-slate-500">
+            Todavía no hay versiones anteriores.
+        </p>
+        <ul id="version-history-list" class="mt-2 space-y-1"></ul>
+    </section>
+
+    <!--/* Panel de ayuda (R19): se abre y se cierra con la tecla "?". Escape también lo cierra. */-->
+    <dialog id="help-dialog" th:if="${mode != 'view'}"
+            class="m-auto w-full max-w-md rounded-2xl p-6 shadow-xl backdrop:bg-black/40">
+        <h2 class="text-lg font-semibold text-slate-800">Atajos de teclado</h2>
+        <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+            <dt class="font-mono font-semibold">Supr</dt><dd>Eliminar el objeto seleccionado</dd>
+            <dt class="font-mono font-semibold">Ctrl+C</dt><dd>Copiar</dd>
+            <dt class="font-mono font-semibold">Ctrl+X</dt><dd>Cortar</dd>
+            <dt class="font-mono font-semibold">Ctrl+V</dt><dd>Pegar</dd>
+            <dt class="font-mono font-semibold">Ctrl+D</dt><dd>Duplicar</dd>
+            <dt class="font-mono font-semibold">Flechas</dt><dd>Mover 1 px (con Shift, 10 px)</dd>
+            <dt class="font-mono font-semibold">Ctrl+Z</dt><dd>Deshacer</dd>
+            <dt class="font-mono font-semibold">Ctrl+Y</dt><dd>Rehacer</dd>
+            <dt class="font-mono font-semibold">?</dt><dd>Abrir o cerrar esta ayuda</dd>
+        </dl>
+        <form method="dialog" class="mt-4 text-right">
+            <button class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Cerrar</button>
+        </form>
+    </dialog>
+</main>
+
+<script type="module" th:src="@{/js/editor/main.js}"></script>
+</body>
+</html>

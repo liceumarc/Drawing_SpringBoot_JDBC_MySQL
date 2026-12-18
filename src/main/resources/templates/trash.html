@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Papelera')}"></head>
+<body class="min-h-screen bg-slate-100">
+
+<nav th:replace="~{fragments/layout :: navbar('trash')}"></nav>
+
+<main class="mx-auto max-w-6xl px-4 py-8">
+    <h1 class="text-2xl font-bold text-slate-800">Papelera</h1>
+    <p class="mt-1 text-sm text-slate-600">
+        Los dibujos compartidos que hayas borrado aparecen aquí bajo la cuenta de su propietario.
+    </p>
+
+    <p th:if="${message != null}" th:text="${message}" role="status"
+       class="mt-4 rounded-lg bg-green-100 px-4 py-3 text-sm text-green-800">Mensaje</p>
+    <p th:if="${errorMessage != null}" th:text="${errorMessage}" role="alert"
+       class="mt-4 rounded-lg bg-red-100 px-4 py-3 text-sm text-red-800">Error</p>
+
+    <div th:if="${#lists.isEmpty(drawings)}" class="mt-6 rounded-2xl bg-white p-8 text-center shadow">
+        <p class="text-slate-600">La papelera está vacía.</p>
+    </div>
+
+    <div th:unless="${#lists.isEmpty(drawings)}" class="mt-6 overflow-x-auto rounded-2xl bg-white shadow">
+        <table class="w-full min-w-[40rem] text-left text-sm">
+            <thead class="bg-slate-50 text-slate-600">
+            <tr>
+                <th scope="col" class="px-4 py-3 font-semibold">Nombre</th>
+                <th scope="col" class="px-4 py-3 font-semibold">Objetos</th>
+                <th scope="col" class="px-4 py-3 font-semibold">Modificado</th>
+                <th scope="col" class="px-4 py-3 text-right font-semibold">Acciones</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="drawing : ${drawings}" class="border-t border-slate-100">
+                <td class="px-4 py-3 font-medium text-slate-800" th:text="${drawing.name}">Nombre</td>
+                <td class="px-4 py-3 text-slate-600" th:text="${drawing.objectCount}">0</td>
+                <td class="px-4 py-3 text-slate-600"
+                    th:text="${#temporals.format(drawing.updatedAt, 'dd/MM/yyyy HH:mm')}">01/01/2026 10:00</td>
+                <td class="px-4 py-3">
+                    <div class="flex flex-wrap justify-end gap-2">
+                        <form th:action="@{/drawings/{id}/restore-from-trash(id=${drawing.id})}" method="post">
+                            <button type="submit"
+                                    class="rounded bg-indigo-600 px-3 py-1.5 text-white hover:bg-indigo-700">
+                                Recuperar
+                            </button>
+                        </form>
+                        <form th:action="@{/drawings/{id}/permanent-delete(id=${drawing.id})}" method="post"
+                              onsubmit="return confirm('¿Eliminar definitivamente este dibujo y todo su historial? Esta acción no se puede deshacer.')">
+                            <button type="submit"
+                                    class="rounded bg-red-600 px-3 py-1.5 text-white hover:bg-red-700">
+                                Eliminar definitivamente
+                            </button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+
+</body>
+</html>
