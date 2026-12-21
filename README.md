@@ -247,3 +247,23 @@ UPDATE drawings SET bin = TRUE WHERE id = ? AND owner_id = ? AND bin = FALSE
 ```sql
 DELETE FROM drawings WHERE id = ? AND owner_id = ? AND bin = TRUE
 ```
+
+- R01. Para que la url sea unica y no tenga que recargar la pagina uso window.history.replaceState y el numero que sale viene del fetch del primer guardado 
+- R02. Para que la pagina no se recarge al guardar ni al editar uso fetch y no un formulario, cuando hay un cambio Javascript modifica el estado y repinta el canvas y finalmente saveToServer envía el dibujo
+- R03. Cada cambio se guarda en localStorage del navegador, storage.js
+- R04. Cada acción que cambia el dibujo llama a recordChange, esa funcion llama a persist que guarda el borrador y el programa guarda en el servidor con scheduleAutoSave
+- R05. Puedo seleccionar una figura de dos formas: con un click en la lista de objetos o en el canvas, las dos hacen lo mismo guardan el id de state.selectedId
+- R06. Uso tres eventos para mover el dibujo: al pulsar, al mover y al soltar. Pointerdown, pointermove, pointerup
+- R07. El usuario escribe el ancho y alto en los campos. changeCanvasSize comprueba que esten dentro del rango y recordChange lo cambia
+- R08, R09. Se realiza en history.js
+- R10. Cada vez que se guarda el dibujo se envia mediante un fetch se puede ver en renderVersionHistory
+- R11. No esta hecho
+- R12. Copiar, cortar, pegar, duplicar figuras: Lo que hago es guardar una copia de la figura con un nombre e id nuevo y luego lo inserto
+- R13. El orden de las capas es el orden del array state.objects
+- R14. Cada fila de la lista tiene su propio canvas de 32x32 pixeles. drawThumbnail
+- R15. Identifico el color cuando clico encima de una figura, asi la funcion pickColorAt identifica cual figura es y cojo su state.fill
+- R16. No esta hecho
+- R17. Al pulsar una version se abre una vista previa y si pulsas restaurarVersion hago un fetch al servidor y crea una version nuevo con la version anterior
+- R18. Blob + createObjectURL + input type file
+- R19. Tengo todos los eventos en shortcutFor, cuando copia un elemento esta creando una copia nunca modifica un elemento
+- R20. Uso pointer events para que sea compatibles con movil
